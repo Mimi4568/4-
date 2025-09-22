@@ -1,0 +1,142 @@
+<!--
+Arabic Dictionary version — frontend (HTML/JS) + Java backend (Spring Boot).
+- Interface labels and sample words are now in Arabic.
+- Backend handles Arabic words/definitions just like English.
+-->
+
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>قاموس تفاعلي
+  </title>
+  <style>
+    :root{--bg:#0f172a;--card:#0b1220;--muted:#9aa4b2;--accent:#60a5fa}
+    body{background:linear-gradient(180deg,#071129 0%, #081224 100%);color:#e6eef8;font-family:'Cairo',Tahoma,Arial;direction:rtl;margin:0;padding:32px;display:flex;align-items:center;justify-content:center;min-height:100vh}
+    .wrap{width:960px;max-width:96%;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));border-radius:12px;padding:20px;box-shadow:0 10px 30px rgba(2,6,23,0.6)}
+    h1{margin:0;font-size:22px}
+    p.lead{margin:0;color:var(--muted);font-size:14px}
+    .grid{display:grid;grid-template-columns:1fr 340px;gap:18px;margin-top:18px}
+    .card{background:var(--card);padding:14px;border-radius:10px}
+    input,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    button{border:0;padding:10px 12px;border-radius:8px;background:var(--accent);color:#04263b;font-weight:600;cursor:pointer}
+    .results .word{font-size:18px;font-weight:700}
+    .results .def{color:var(--muted);margin-top:6px}
+    .small{font-size:12px;color:var(--muted)}
+    .status{display:inline-block;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.03);font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header style="display:flex;align-items:center;gap:16px">
+      <div>
+        <h1>معجم الأنجال
+        </h1>
+        <p class="lead">ابحث عن كلمة أو أضف تعريفك. يعمل محليًا أو مع الخادم الخلفي بالجافا.</p>
+      </div>
+      <div style="margin-right:auto" id="backendIndicator">
+        <span class="status">جارٍ التحقق من الخادم…</span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div>
+        <div class="card">
+          <div style="display:flex;gap:8px">
+            <input id="q" type="text" placeholder="أدخل كلمة (مثال: تفاحة)" />
+            <button id="lookup">ابحث</button>
+          </div>
+          <div class="results" id="results"></div>
+          <div style="margin-top:12px;display:flex;gap:8px">
+            <button id="random">عشوائي</button>
+            <button id="all">عرض كل الكلمات</button>
+            <button id="clearLocal">مسح المحفوظات</button>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px">
+          <h3 style="margin:0 0 8px 0">السجل</h3>
+          <div id="history" class="small" style="max-height:140px;overflow:auto"></div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="card">
+          <h3 style="margin-top:0">إضافة / تعديل / حذف</h3>
+          <label>الكلمة</label>
+          <input id="wordInput" type="text" placeholder="اكتب الكلمة هنا" />
+          <label>التعريف</label>
+          <textarea id="defInput" placeholder="اكتب التعريف هنا"></textarea>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="addBtn">إضافة</button>
+            <button id="updateBtn">تعديل</button>
+            <button id="deleteBtn">حذف</button>
+          </div>
+          <p class="small" style="margin-top:10px">يتم الحفظ محليًا أو عبر واجهة جافا الخلفية (/api).</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const apiBase = '/api'; let backendAvailable = false;
+    async function checkBackend(){
+      try{ const res = await fetch(apiBase+'/ping'); if(res.ok){ backendAvailable=true; document.getElementById('backendIndicator').innerHTML='<span class="status">الخادم متصل</span>'; return; } }catch(e){}
+      backendAvailable=false; document.getElementById('backendIndicator').innerHTML='<span class="status">وضع محلي</span>';
+    }
+    function getLocalDict(){ return JSON.parse(localStorage.getItem('localDict')||'{}'); }
+    function saveLocalDict(d){ localStorage.setItem('localDict',JSON.stringify(d)); }
+    function showResult(word,def){ const r=document.getElementById('results'); if(!def){ r.innerHTML=`<div class="word">${word}</div><div class="def">لا يوجد تعريف</div>`; return; } r.innerHTML=`<div class="word">${word}</div><div class="def">${def}</div>`; addHistory(word); }
+    function addHistory(word){ const H=JSON.parse(localStorage.getItem('history')||'[]'); H.unshift({word,ts:Date.now()}); if(H.length>30) H.pop(); localStorage.setItem('history',JSON.stringify(H)); renderHistory(); }
+    function renderHistory(){ const H=JSON.parse(localStorage.getItem('history')||'[]'); const el=document.getElementById('history'); if(H.length===0){ el.innerHTML='<em>لا يوجد سجل</em>'; return;} el.innerHTML=H.map(h=>`<div><strong>${h.word}</strong> — ${new Date(h.ts).toLocaleString()}</div>`).join(''); }
+    
+
+    async function lookup(word){ word=word.trim(); if(!word) return; if(backendAvailable){ try{ const res=await fetch(`${apiBase}/define?word=${encodeURIComponent(word)}`); if(res.ok){ const data=await res.json(); showResult(word,data.definition||null); return; } }catch(e){} } const dict=getLocalDict(); showResult(word,dict[word]||null); }
+    async function addWord(word,def){ if(!word||!def) return; if(backendAvailable){ try{ await fetch(apiBase+'/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word,definition:def})}); return;}catch(e){} } const d=getLocalDict(); d[word]=def; saveLocalDict(d); }
+    async function updateWord(word,def){ if(!word||!def) return; if(backendAvailable){ try{ await fetch(apiBase+'/update',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({word,definition:def})}); return;}catch(e){} } const d=getLocalDict(); d[word]=def; saveLocalDict(d); }
+    async function deleteWord(word){ if(!word) return; if(backendAvailable){ try{ await fetch(apiBase+'/delete?word='+encodeURIComponent(word),{method:'DELETE'}); return;}catch(e){} } const d=getLocalDict(); delete d[word]; saveLocalDict(d); }
+
+    document.getElementById('lookup').onclick=()=>lookup(document.getElementById('q').value);
+    document.getElementById('q').onkeydown=e=>{if(e.key==='Enter') lookup(e.target.value)};
+    document.getElementById('random').onclick=()=>{ const d=getLocalDict(); const keys=Object.keys(d); if(keys.length===0){alert('القاموس فارغ');return;} const w=keys[Math.floor(Math.random()*keys.length)]; showResult(w,d[w]); };
+    document.getElementById('all').onclick=()=>{ const d=getLocalDict(); const keys=Object.keys(d); if(keys.length===0){document.getElementById('results').innerHTML='<em>القاموس فارغ</em>';return;} document.getElementById('results').innerHTML=keys.map(k=>`<div><div class="word">${k}</div><div class="def">${d[k]}</div></div>`).join(''); };
+    document.getElementById('clearLocal').onclick=()=>{ localStorage.removeItem('localDict'); localStorage.removeItem('history'); renderHistory(); document.getElementById('results').innerHTML=''; };
+    document.getElementById('addBtn').onclick=()=>{ addWord(document.getElementById('wordInput').value,document.getElementById('defInput').value); };
+    document.getElementById('updateBtn').onclick=()=>{ updateWord(document.getElementById('wordInput').value,document.getElementById('defInput').value); };
+    document.getElementById('deleteBtn').onclick=()=>{ deleteWord(document.getElementById('wordInput').value); };
+    function clearInputs(){
+  document.getElementById('wordInput').value = '';
+  document.getElementById('defInput').value = '';
+  document.getElementById('q').value = '';
+}
+
+document.getElementById('lookup').onclick=()=>{
+  lookup(document.getElementById('q').value);
+  clearInputs();
+};
+document.getElementById('q').onkeydown=e=>{
+  if(e.key==='Enter'){ lookup(e.target.value); clearInputs(); }
+};
+
+document.getElementById('addBtn').onclick=()=>{
+  addWord(document.getElementById('wordInput').value,document.getElementById('defInput').value);
+  clearInputs();
+};
+document.getElementById('updateBtn').onclick=()=>{
+  updateWord(document.getElementById('wordInput').value,document.getElementById('defInput').value);
+  clearInputs();
+};
+document.getElementById('deleteBtn').onclick=()=>{
+  deleteWord(document.getElementById('wordInput').value);
+  clearInputs();
+};
+
+
+    (async()=>{ await checkBackend(); renderHistory(); const d=getLocalDict(); if(Object.keys(d).length===0){ d['تفاحة']='فاكهة مستديرة حمراء أو خضراء.'; d['كتاب']='مجموعة من الصفحات المكتوبة أو المطبوعة.'; d['حاسوب']='آلة إلكترونية لمعالجة المعلومات.'; saveLocalDict(d);} })();
+  </script>
+
+  
+</pre>
+<script src="index.js"></script>
+</body>
+</html>
